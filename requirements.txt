@@ -1,0 +1,10 @@
+gymnasium
+gymnasium-2048
+torch
+numpy
+pandas
+matplotlib
+jupyter
+ipykernel
+pytest
+tqdm
