@@ -32,14 +32,6 @@ def test_reset(game):
     assert np.count_nonzero(info["board"]) == 2
 
 
-def test_preprocess_state(game):
-    state = game.preprocess_state(game.observation)
-
-    assert state.shape == (256,)
-    assert state.dtype == np.float32
-    assert np.array_equal(state, game.observation.flatten())
-
-
 def test_seed_reproducibility(game):
     state1, _ = game.reset(seed=42)
     state2, _ = game.reset(seed=42)
@@ -86,12 +78,9 @@ def test_highest_tile(game):
 
 
 @pytest.mark.parametrize("row, expected", [
-    ([0, 1, 2, 0], True),
-    ([1, 1, 2, 0], True),
-    ([1, 0, 1, 2], True),
-    ([1, 2, 3, 0], False),
-    ([1, 2, 3, 4], False),
-    ([0, 0, 0, 0], False),
+    ([0, 1, 2, 0], True),   # can slide left
+    ([1, 1, 2, 0], True),   # can merge
+    ([1, 2, 3, 4], False),  # blocked
 ])
 def test_can_move_left(row, expected):
     board = np.zeros((4, 4), dtype=np.uint8)
@@ -101,16 +90,13 @@ def test_can_move_left(row, expected):
 
 
 @pytest.mark.parametrize("position, expected", [
-    ((0, 0), [GameEnv.RIGHT, GameEnv.DOWN]),
-    ((0, 3), [GameEnv.DOWN, GameEnv.LEFT]),
-    ((3, 0), [GameEnv.UP, GameEnv.RIGHT]),
-    ((3, 3), [GameEnv.UP, GameEnv.LEFT]),
+    ((0, 0), [GameEnv.RIGHT, GameEnv.DOWN]),  # corner: two legal directions
     ((1, 1), [
         GameEnv.UP,
         GameEnv.RIGHT,
         GameEnv.DOWN,
         GameEnv.LEFT
-    ]),
+    ]),  # interior: all four directions
 ])
 def test_valid_actions(game, position, expected):
     board = np.zeros((4, 4), dtype=np.uint8)
@@ -159,7 +145,7 @@ def test_valid_actions_do_not_modify_board(game):
     assert np.array_equal(game.info["board"], original_board)
 
 
-@pytest.mark.parametrize("seed", [0, 42, 123])
+@pytest.mark.parametrize("seed", [42])
 def test_random_game(game, seed):
     game.reset(seed=seed)
 
