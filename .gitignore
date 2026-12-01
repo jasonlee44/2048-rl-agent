@@ -21,6 +21,7 @@ Thumbs.db
 
 # ml artifacts
 checkpoints/
+results/
 runs/
 logs/
 *.pt
