@@ -37,12 +37,16 @@ class DQNAgent:
             reduction="none"
         )
 
-    def select_action(self, state, epsilon=0.0):
-        #explore: choose random action
-        if random.random() < epsilon:
-            return random.randrange(4) #choose one random action out of 4 possibilities
+    def select_action(self, state, valid_actions, epsilon=0.0):
+        #valid-action masking: only ever choose from legal moves
+        if len(valid_actions) == 0:
+            raise ValueError("No valid actions available")
 
-        #exploit: choose action with highest Q-value
+        #explore: choose random action among valid actions only
+        if random.random() < epsilon:
+            return random.choice(valid_actions)
+
+        #exploit: choose valid action with highest Q-value
         state_tensor = torch.as_tensor(
             state,
             dtype=torch.float32
@@ -51,15 +55,28 @@ class DQNAgent:
         with torch.no_grad():
             q_values = self.online_network(state_tensor)
 
+        #mask invalid actions with -inf so argmax never selects them
+        mask = torch.full_like(q_values, float("-inf"))
+        mask[0, valid_actions] = 0.0
+        q_values = q_values + mask
+
         return q_values.argmax(dim=1).item()
 
-    def learn(self, states, actions, rewards, next_states, dones, weights=None):
+    def learn(self, states, actions, rewards, next_states, dones, next_masks=None, weights=None):
         #convert to tensors
         states = torch.as_tensor(states, dtype=torch.float32)
         actions = torch.as_tensor(actions, dtype=torch.long)
         rewards = torch.as_tensor(rewards, dtype=torch.float32)
         next_states = torch.as_tensor(next_states, dtype=torch.float32)
         dones = torch.as_tensor(dones, dtype=torch.float32)
+
+        #next-state valid-action mask; default to all-valid when not provided
+        if next_masks is None:
+            valid_next = torch.ones(
+                (next_states.shape[0], 4), dtype=torch.bool
+            )
+        else:
+            valid_next = torch.as_tensor(next_masks).bool()
 
         #get predicted q-values for actions taken
         current_q = self.online_network(states).gather(
@@ -68,17 +85,27 @@ class DQNAgent:
         #calcualte target q-values
         with torch.no_grad():
             if self.use_double_dqn:
-                #double DQN: online network selects action
-                next_actions = self.online_network(next_states).argmax(dim=1)
+                #double DQN: online network selects the best VALID next action
+                online_next_q = self.online_network(next_states)
+                online_next_q = online_next_q.masked_fill(~valid_next, float("-inf"))
+                next_actions = online_next_q.argmax(dim=1)
 
-                #target network eval selected action
+                #target network evaluates the selected action
                 next_q = self.target_network(next_states).gather(
                     1, next_actions.unsqueeze(1)
                 ).squeeze(1)
             else:
-                #standard DQN: target network selects action and evaluates
-                next_q = self.target_network(next_states).max(dim=1)[0]
-            
+                #standard DQN: target network selects and evaluates over VALID actions
+                target_next_q = self.target_network(next_states)
+                target_next_q = target_next_q.masked_fill(~valid_next, float("-inf"))
+                next_q = target_next_q.max(dim=1)[0]
+
+            #terminal / all-invalid guard: zero out next_q before the target so
+            #masked (-inf) rows on terminal transitions cannot produce -inf * 0 = NaN
+            next_q = torch.where(
+                dones.bool(), torch.zeros_like(next_q), next_q
+            )
+
             target_q = rewards + self.gamma * next_q * (1 - dones)
 
         #calculate temporal difference errors

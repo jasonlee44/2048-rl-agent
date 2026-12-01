@@ -2,7 +2,7 @@ import numpy as np
 
 
 class PrioritizedReplayBuffer:
-    def __init__(self, capacity, alpha=0.6, beta=0.4, epsilon=1e-6, seed=None):
+    def __init__(self, capacity, action_size=4, alpha=0.6, beta=0.4, epsilon=1e-6, seed=None):
         if capacity <= 0:
             raise ValueError("capacity must be a positive integer")
         if alpha < 0:
@@ -11,6 +11,7 @@ class PrioritizedReplayBuffer:
             raise ValueError("beta must be non-negative")
 
         self.capacity = int(capacity)
+        self.action_size = int(action_size)
         self.alpha = float(alpha)
         self.beta = float(beta)
         self.epsilon = float(epsilon)
@@ -25,13 +26,19 @@ class PrioritizedReplayBuffer:
 
         self.np_rng = np.random.default_rng(seed)
 
-    def add(self, state, action, reward, next_state, done):
+    def add(self, state, action, reward, next_state, done, next_mask=None):
+        if next_mask is None:
+            next_mask = np.ones(self.action_size, dtype=bool)
+        else:
+            next_mask = np.array(next_mask, dtype=bool)
+
         self.data[self.pos] = (
             np.array(state, dtype=np.float32),
             int(action),
             float(reward),
             np.array(next_state, dtype=np.float32),
             bool(done),
+            next_mask,
         )
         self.priorities[self.pos] = self.max_priority
 
@@ -54,20 +61,21 @@ class PrioritizedReplayBuffer:
         )
 
         batch = [self.data[i] for i in indices]
-        states, actions, rewards, next_states, dones = zip(*batch)
+        states, actions, rewards, next_states, dones, next_masks = zip(*batch)
 
         states = np.stack(states).astype(np.float32)
         actions = np.asarray(actions, dtype=np.int64)
         rewards = np.asarray(rewards, dtype=np.float32)
         next_states = np.stack(next_states).astype(np.float32)
         dones = np.asarray(dones, dtype=np.float32)
+        next_masks = np.stack(next_masks).astype(np.float32)
 
         weights = (self.size * probabilities[indices]) ** (-beta)
         weights = (weights / weights.max()).astype(np.float32)
 
         indices = indices.astype(np.int64)
 
-        return states, actions, rewards, next_states, dones, weights, indices
+        return states, actions, rewards, next_states, dones, next_masks, weights, indices
 
     def update_priorities(self, indices, td_errors):
         indices = np.asarray(indices, dtype=np.int64)
