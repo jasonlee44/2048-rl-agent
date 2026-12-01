@@ -5,6 +5,7 @@ import torch.nn as nn
 import torch.optim as optim
 
 from agents.dqn_model import DQNModel
+from config import get_device
 
 class DQNAgent:
 
@@ -12,16 +13,18 @@ class DQNAgent:
         self,
         learning_rate=0.0001,
         gamma=0.99,
-        use_double_dqn=False
+        use_double_dqn=False,
+        device=None,
     ):
         self.gamma = gamma
         self.use_double_dqn = use_double_dqn
+        self.device = device if device is not None else get_device()
 
         #online network
-        self.online_network = DQNModel()
+        self.online_network = DQNModel().to(self.device)
 
         #target network
-        self.target_network = DQNModel()
+        self.target_network = DQNModel().to(self.device)
 
         self.target_network.load_state_dict(self.online_network.state_dict()) #copy online network to target network
 
@@ -50,7 +53,7 @@ class DQNAgent:
         state_tensor = torch.as_tensor(
             state,
             dtype=torch.float32
-        ).view(1, -1)
+        ).view(1, -1).to(self.device)
 
         with torch.no_grad():
             q_values = self.online_network(state_tensor)
@@ -64,19 +67,19 @@ class DQNAgent:
 
     def learn(self, states, actions, rewards, next_states, dones, next_masks=None, weights=None):
         #convert to tensors
-        states = torch.as_tensor(states, dtype=torch.float32)
-        actions = torch.as_tensor(actions, dtype=torch.long)
-        rewards = torch.as_tensor(rewards, dtype=torch.float32)
-        next_states = torch.as_tensor(next_states, dtype=torch.float32)
-        dones = torch.as_tensor(dones, dtype=torch.float32)
+        states = torch.as_tensor(states, dtype=torch.float32, device=self.device)
+        actions = torch.as_tensor(actions, dtype=torch.long, device=self.device)
+        rewards = torch.as_tensor(rewards, dtype=torch.float32, device=self.device)
+        next_states = torch.as_tensor(next_states, dtype=torch.float32, device=self.device)
+        dones = torch.as_tensor(dones, dtype=torch.float32, device=self.device)
 
         #next-state valid-action mask; default to all-valid when not provided
         if next_masks is None:
             valid_next = torch.ones(
-                (next_states.shape[0], 4), dtype=torch.bool
+                (next_states.shape[0], 4), dtype=torch.bool, device=self.device
             )
         else:
-            valid_next = torch.as_tensor(next_masks).bool()
+            valid_next = torch.as_tensor(next_masks, device=self.device).bool()
 
         #get predicted q-values for actions taken
         current_q = self.online_network(states).gather(
@@ -115,7 +118,7 @@ class DQNAgent:
         losses = self.loss_function(current_q, target_q)
 
         if weights is not None:
-            weights = torch.as_tensor(weights, dtype=torch.float32)
+            weights = torch.as_tensor(weights, dtype=torch.float32, device=self.device)
             loss = (weights * losses).mean()
         else:
             loss = losses.mean()
@@ -130,7 +133,7 @@ class DQNAgent:
 
         self.optimizer.step()
 
-        return loss.item(), td_errors.detach().abs().numpy()
+        return loss.item(), td_errors.detach().abs().cpu().numpy()
 
     def update_target_network(self):
         #upates target network with online network weights
