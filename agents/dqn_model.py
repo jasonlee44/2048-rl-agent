@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 
 class DQNModel(nn.Module):
-    def __init__(self, input_size = 16, output_size=4):
+    def __init__(self, input_size = 256, output_size=4):
         super().__init__()
 
         self.network = nn.Sequential(
@@ -14,4 +14,5 @@ class DQNModel(nn.Module):
         )
 
     def forward(self, state):
+        state = state.view(state.size(0), -1)
         return self.network(state)

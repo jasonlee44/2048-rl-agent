@@ -46,7 +46,7 @@ class DQNAgent:
         state_tensor = torch.as_tensor(
             state,
             dtype=torch.float32
-        ).unsqueeze(0)
+        ).view(1, -1)
 
         with torch.no_grad():
             q_values = self.online_network(state_tensor)
