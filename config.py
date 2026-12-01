@@ -44,6 +44,7 @@ class Config:
     # io
     results_dir: str = "results"
     checkpoint_dir: str = "checkpoints"
+    checkpoint_frequency: int = 100
 
     @property
     def algorithm(self) -> str:
@@ -69,10 +70,20 @@ def make_config(name: str, **overrides) -> Config:
     return replace(Config(), **CONFIGURATIONS[name], **overrides)
 
 
+def get_device():
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    if getattr(torch.backends, "mps", None) is not None and torch.backends.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")
+
+
 def set_seed(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
 
 
 def linear_schedule(start: float, end: float, decay_steps: int, step: int) -> float:

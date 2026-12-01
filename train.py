@@ -5,7 +5,8 @@ import time
 
 import numpy as np
 
-from config import make_config, set_seed, linear_schedule
+from config import make_config, set_seed, linear_schedule, get_device
+from utils.checkpoint import save_checkpoint, load_checkpoint, default_checkpoint_path
 from environment.game_env import GameEnv
 from agents.dqn_agent import DQNAgent
 from replay.replay_buffer import ReplayBuffer
@@ -67,30 +68,47 @@ def optimize(agent, buffer, config, global_step):
     return loss
 
 
-def train(config):
-    set_seed(config.seed)
+def train(config, resume_path=None):
+    device = get_device()
+    print(f"Using device: {device}")
+
+    start_episode = 1
+    global_step = 0
+
+    if resume_path is None:
+        set_seed(config.seed)
 
     env = GameEnv()
     agent = DQNAgent(
         learning_rate=config.learning_rate,
         gamma=config.gamma,
         use_double_dqn=config.use_double_dqn,
+        device=device,
     )
     buffer = build_buffer(config)
 
     os.makedirs(config.results_dir, exist_ok=True)
+    os.makedirs(config.checkpoint_dir, exist_ok=True)
+    checkpoint_path = default_checkpoint_path(config)
     log_path = os.path.join(
         config.results_dir, f"{config.algorithm}_seed{config.seed}.csv"
     )
 
+    if resume_path is not None:
+        last_episode, global_step = load_checkpoint(resume_path, agent)
+        start_episode = last_episode + 1
+        print(f"Resumed from {resume_path} at episode {start_episode}, step {global_step}")
+
     start_time = time.time()
-    global_step = 0
+    log_mode = "a" if resume_path and os.path.isfile(log_path) else "w"
+    write_header = log_mode == "w"
 
-    with open(log_path, "w", newline="") as f:
+    with open(log_path, log_mode, newline="") as f:
         writer = csv.DictWriter(f, fieldnames=LOG_FIELDS)
-        writer.writeheader()
+        if write_header:
+            writer.writeheader()
 
-        for episode in range(1, config.episodes + 1):
+        for episode in range(start_episode, config.episodes + 1):
             state, info = env.reset(seed=config.seed + episode)
             episode_reward = 0.0
             episode_losses = []
@@ -152,8 +170,14 @@ def train(config):
                 f"steps={steps} eps={epsilon:.3f}"
             )
 
+            if episode % config.checkpoint_frequency == 0:
+                save_checkpoint(checkpoint_path, agent, config, episode, global_step)
+
+        save_checkpoint(checkpoint_path, agent, config, episode, global_step)
+
     env.close()
     print(f"Done. Metrics written to {log_path}")
+    print(f"Checkpoint saved to {checkpoint_path}")
     return log_path
 
 
@@ -170,6 +194,10 @@ def parse_args():
                         help="override random seed")
     parser.add_argument("--learning-starts", type=int, default=None,
                         help="override min transitions before learning (useful for smoke tests)")
+    parser.add_argument("--resume", type=str, default=None,
+                        help="path to checkpoint to resume training from")
+    parser.add_argument("--checkpoint-frequency", type=int, default=None,
+                        help="save checkpoint every N episodes")
     return parser.parse_args()
 
 
@@ -182,9 +210,11 @@ def main():
         overrides["seed"] = args.seed
     if args.learning_starts is not None:
         overrides["learning_starts"] = args.learning_starts
+    if args.checkpoint_frequency is not None:
+        overrides["checkpoint_frequency"] = args.checkpoint_frequency
 
     config = make_config(args.config, **overrides)
-    train(config)
+    train(config, resume_path=args.resume)
 
 
 if __name__ == "__main__":
