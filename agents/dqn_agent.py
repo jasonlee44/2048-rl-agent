@@ -105,3 +105,7 @@ class DQNAgent:
 
         return loss.item(), td_errors.detach().abs().numpy()
 
+    def update_target_network(self):
+        #upates target network with online network weights
+        self.target_network.load_state_dict(self.online_network.state_dict())
+
