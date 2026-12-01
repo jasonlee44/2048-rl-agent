@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+import torch
 
 from agents.dqn_model import DQNModel
 from agents.dqn_agent import DQNAgent
@@ -128,7 +129,7 @@ def test_target_network_update():
     agent.update_target_network()
 
     for key in agent.online_network.state_dict():
-        assert np.allclose(
-            agent.online_network.state_dict()[key].detach().numpy(),
-            agent.target_network.state_dict()[key].detach().numpy(),
+        assert torch.allclose(
+            agent.online_network.state_dict()[key],
+            agent.target_network.state_dict()[key],
         )
