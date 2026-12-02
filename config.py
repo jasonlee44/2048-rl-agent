@@ -11,7 +11,7 @@ class Config:
     seed: int = 42
 
     # training budget
-    episodes: int = 1000
+    episodes: int = 10000
     max_steps_per_episode: int = 10000
 
     # optimization
@@ -28,13 +28,13 @@ class Config:
     # exploration
     epsilon_start: float = 1.0
     epsilon_end: float = 0.05
-    epsilon_decay_steps: int = 50_000
+    epsilon_decay_steps: int = 1_000_000
 
     # PER
     per_alpha: float = 0.6
     per_beta_start: float = 0.4
     per_beta_end: float = 1.0
-    per_beta_anneal_steps: int = 100_000
+    per_beta_anneal_steps: int = 1_000_000
     per_epsilon: float = 1e-6
 
     # algorithmic factors under study
@@ -44,7 +44,7 @@ class Config:
     # io
     results_dir: str = "results"
     checkpoint_dir: str = "checkpoints"
-    checkpoint_frequency: int = 100
+    checkpoint_frequency: int = 500
 
     @property
     def algorithm(self) -> str:
