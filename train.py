@@ -113,11 +113,15 @@ def train(config):
                 next_state, reward, terminated, truncated, info = env.step(action)
                 next_mask = env.get_action_mask()
                 done = terminated or truncated
+                
+                #learning signal
+                train_reward = float(np.log2(1.0 + max(reward, 0.0)))
 
-                buffer.add(state, action, reward, next_state, done, next_mask=next_mask)
+                buffer.add(state, action, train_reward, next_state, done, next_mask=next_mask)
 
                 state = next_state
-                episode_reward += reward
+                episode_reward += reward #keep raw reward for logging
+
                 steps += 1
                 global_step += 1
 
